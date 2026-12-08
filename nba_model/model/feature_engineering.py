@@ -60,7 +60,8 @@ def add_context_features(df: pd.DataFrame, injury_window: int = 5) -> pd.DataFra
       - is_back_to_back
       - travel_flag
       - games_last_7d
-      - injury_proxy (minutes-drop z-score proxy)
+      - injury_proxy (minutes-drop z-score proxy; pre-game — built from games
+        strictly before each row, never from the row's own minutes)
     """
     if injury_window < 3:
         raise ValueError("injury_window must be >= 3")
@@ -99,12 +100,16 @@ def add_context_features(df: pd.DataFrame, injury_window: int = 5) -> pd.DataFra
         out["travel_flag"] = 0
 
     if "minutes" in out.columns:
+        # Pre-game feature: the z-score of the PREVIOUS game's minutes drop vs
+        # its trailing window, shifted by one so row i only sees games < i.
+        # Before 2026-12-07 this used row i's own minutes (look-ahead): every
+        # stored backtest points prediction read the target game's minutes.
         minutes = pd.to_numeric(out["minutes"], errors="coerce")
         min_periods = max(3, injury_window // 2)
         roll_mean = minutes.rolling(window=injury_window, min_periods=min_periods).mean()
         roll_std = minutes.rolling(window=injury_window, min_periods=min_periods).std().replace(0, np.nan)
-        injury_proxy = ((roll_mean - minutes) / roll_std).clip(lower=0)
-        out["injury_proxy"] = injury_proxy.fillna(0).clip(upper=3.0)
+        observed_drop = ((roll_mean - minutes) / roll_std).clip(lower=0)
+        out["injury_proxy"] = observed_drop.shift(1).fillna(0).clip(upper=3.0)
     else:
         out["injury_proxy"] = 0.0
 

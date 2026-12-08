@@ -1,12 +1,12 @@
 # NBA Player Performance Forecaster - Working Notes
 
-Last updated: 2026-10-23
+Last updated: 2026-12-07
 
 Active tracker only: architecture, what's done, what's next. CLI runbooks,
 deployment, and security live in **README.md** and **docs/** — not duplicated here.
 
-Test baseline (2026-10-23, WS11 tasks 1–4): **1005 passing** in nba_model/tests
-(954 at the start of that pass, not 949; `.venv/bin/python3 -m pytest nba_model/tests -q`; Windows:
+Test baseline (2026-12-07, injury_proxy look-ahead fix): **1006 passing** in nba_model/tests
+(`.venv/bin/python3 -m pytest nba_model/tests -q`; Windows:
 `.venv\Scripts\python.exe -m pytest nba_model/tests -q`; note `test_daily_etl.py`
 needs real network to stats.nba.com), **113 API tests**
 (`.venv/bin/python3 -m pytest api/tests -q`), and **104 frontend tests + clean tsc**
@@ -23,8 +23,12 @@ needs real network to stats.nba.com), **113 API tests**
    65,380 settled `predictions` rows already in the DB. Design + task list in
    "Open work → WS11". Resume line once a first run exists.
    **2026-10-23: tasks 1–4 built; the first retro run waits on the owner's API
-   key(s)** (see WS11 "Owner steps").
-0b. **Deploy the flagship (owner step).** `brew install flyctl`, `fly auth login`,
+   key(s)** (see WS11 "Owner steps"). **2026-12-07:** still blocked — no
+   `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` in the environment and `anthropic`
+   is not installed in .venv. The `injury_proxy` look-ahead in the backtest
+   is fixed in code (WS11 notes below); re-running the sweeps so the stored
+   model baseline is clean is the next DB write.
+0b. **Deploy the flagship (owner step; 2026-12-07: `flyctl` still not installed).** `brew install flyctl`, `fly auth login`,
    then DEPLOYMENT.md §16. Publish the first DB snapshot BEFORE `fly deploy`
    (health is 503 until a DB exists). Everything else is built and smoke-tested.
 1. **In-season data loop — BUILT, OFF since 2026-09-28 (owner).** The autopilot
@@ -373,15 +377,21 @@ first run.
   assumption on every prop and the market arm has 0 props. Every prop
   predates any current model's training data, so the first retro run will
   have no headline block — expected; forward runs fix that.
-- **Backtest look-ahead (pre-existing, NOT fixed — outside WS11 tasks 1–4):**
-  `feature_engineering.add_context_features` computes `injury_proxy` from a
-  minutes rolling window that includes the CURRENT game, and
-  `backtest._apply_points_adjustments` lowers the points mean with it. So
+- **Backtest look-ahead — CODE FIXED 2026-12-07; stored rows still stale.**
+  `feature_engineering.add_context_features` computed `injury_proxy` from a
+  minutes rolling window that included the CURRENT game, and
+  `backtest._apply_points_adjustments` lowered the points mean with it, so
   every stored backtest **points** prediction read the target game's own
-  minutes: the model baseline's points numbers are optimistic (the report
-  flags it), and `line_source='model'` points lines carry target-game info
-  (now excluded). Fix = shift the minutes window by one game, then re-run the
-  sweeps (a DB write — owner's call).
+  minutes. Fix: the z-score is now `.shift(1)` — row i sees only games < i
+  (first row → 0). Regression test
+  `test_context_features.test_injury_proxy_never_reads_the_rows_own_minutes`
+  (fails on the old code). Only `backtest.py` reads this column; prop_board /
+  run_model / hourly take μ/σ from `add_rolling_stats` and are unchanged.
+  **Still true for the DB:** the 65,380 stored `predictions` predate the fix,
+  so the calibration report's "model baseline caveat" and the LLM harness's
+  `line_source='model'` exclusion stay in place until the sweeps are re-run
+  (`run_distribution_sweep` / `run_batch_backtest` with `--save-to-db` — a
+  live-DB write, owner's call; back up first).
 - **Owner steps before the first retro run:** `.venv/bin/python3 -m pip
   install anthropic` (and add it to requirements if kept); `export
   ANTHROPIC_API_KEY=...` in the shell; for OpenAI `export OPENAI_API_KEY=...`

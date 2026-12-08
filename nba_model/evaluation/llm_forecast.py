@@ -421,8 +421,8 @@ def select_retro_props(
 
     # One prop per key; the model baseline = best-ranked row, newest on ties.
     # A key whose line exists only as a backtest model mean
-    # (line_source='model') is not a real prop, and the backtest's points mean
-    # reads the target game's minutes (injury_proxy) — so it is dropped.
+    # (line_source='model') is not a real prop, and the STORED backtest points
+    # means predate the 2026-12-07 injury_proxy look-ahead fix — so it is dropped.
     by_key: dict = {}
     for pred_id, player_id, game_date, stat, line, cfg_json, name in rows:
         if stat not in _GAMELOG_STAT_EXPR:

@@ -26,7 +26,7 @@ The current baseline is designed to be reproducible offline (synthetic benchmark
 - ETL alerting: daily + hourly reports embed an `alert` marker and accept `--alert-webhook-url`. The hourly recompute persists predictions for points/assists/rebounds/pra. The distribution sweep settles each stat at a realistic per-stat line by default (no more `line == mean` degeneracy).
 - **Multi-sport scaffolding:** idempotent `sport` column on core tables, per-`(book, sport)` scraper resolution, registry-driven stat validation. `sports/` package: NBA live; MLB data layer beta (ingest + **FanDuel and DraftKings team lines, both live-verified**); NFL/NHL/soccer stubs. Streamlit sport-picker shows roadmap cards for non-live sports. Rollout plan: [docs/MULTI_SPORT_PLAN.md](docs/MULTI_SPORT_PLAN.md). Active tracker: `notes.txt`.
 - **New flagship UI (Phases 1–3 complete, deploy-ready)**: a standalone trading-terminal-style frontend — read-only FastAPI service in `api/` + React/TypeScript/Vite/Tailwind/ECharts app in `frontend/` — parallel to (not replacing) the Streamlit and Tk UIs. Eight views: Slate Dashboard, Player Detail (line-movement replay with play/pause + scrubber), Edge Scanner, Cross-book (line shopping / middles / TRUE two-way arb), Team Charts, **Parlay builder** (correlation-aware joint probability vs the naive independent product, compute-only), **Paper Trades** (`bet_log` picks + CLV + calibration/Brier), and a client-side **Watchlist** (localStorage, shareable `?w=` links). Redesigned design system (self-hosted fonts, type scale, shared ECharts theme, skeleton loading), full mobile pass (bottom tab bar, 44px tap targets), per-IP rate limiting, optional `FLAGSHIP_ACCESS_CODE` gate, and hardened error handling. Local run: `.venv/bin/python3 -m uvicorn api.main:app --port 8000` + `npm run dev` in `frontend/` → http://localhost:5173. Single-container deploy: `docker compose up flagship` (→ :8080, strict smoke check 18/18 in-container; the image ships **no** database — compose bind-mounts `data/database` read-only, and without the mount `/api/health` returns 503 "database file not mounted"). Cloud deploy: Fly.io + Tigris object storage with hourly compressed DB publish (`publish_db.sh --to-object-store`), atomic in-app swap, and one-command rollback — commands in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) §16 (awaiting the Fly account step).
-- **924 tests passing** in the core suite (regression + stress + adversarial + edge-scanner + cross-book + bet-log/paper-trading + billing + multi-sport + money-math/data-integrity review suites; note `test_daily_etl.py` requires network access to stats.nba.com), plus 108 API tests (`.venv/bin/python3 -m pytest api/tests -q`) and 104 frontend component tests + clean `tsc` (`npm run test` in `frontend/`) run separately. `bandit` MEDIUM/HIGH = 0; `pip-audit` clean.
+- **1006 tests passing** in the core suite (regression + stress + adversarial + edge-scanner + cross-book + bet-log/paper-trading + billing + multi-sport + money-math/data-integrity review + LLM-benchmark suites; note `test_daily_etl.py` requires network access to stats.nba.com), plus 113 API tests (`.venv/bin/python3 -m pytest api/tests -q`) and 104 frontend component tests + clean `tsc` (`npm run test` in `frontend/`) run separately. `bandit` MEDIUM/HIGH = 0; `pip-audit` clean.
 
 ## Repository Layout
 
@@ -1157,9 +1157,10 @@ market? Never used to pick or size bets.
   whose model training cutoff is unknown or on/after the game date go in a
   separate "possible leakage" block, never the headline (`--training-cutoff`
   on the collector records a known cutoff). The report also flags points
-  props whose model baseline comes from backtest rows: that harness's
-  `injury_proxy` reads the target game's own minutes, so those model numbers
-  are optimistic (see notes.txt WS11).
+  props whose model baseline comes from stored backtest rows: those rows
+  predate the 2026-12-07 `injury_proxy` look-ahead fix (the feature used to
+  read the target game's own minutes), so those model numbers are optimistic
+  until the sweeps are re-run (see notes.txt WS11).
 
   ```bash
   python -m nba_model.evaluation.calibration_report --source llm --run-id retro-v1

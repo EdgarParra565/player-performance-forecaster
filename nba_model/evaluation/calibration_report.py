@@ -515,9 +515,10 @@ def _llm_markdown(meta: dict, coverage: pd.DataFrame, sections: dict) -> str:
     if meta.get("model_lookahead_props"):
         lines.append(
             f"> **Model baseline caveat:** {meta['model_lookahead_props']} points props "
-            "use backtest `predictions` rows built with context features; that "
-            "harness's `injury_proxy` reads the target game's own minutes (look-ahead), "
-            "so the model's points numbers are optimistic.")
+            "use backtest `predictions` rows built with context features; those "
+            "rows predate the 2026-12-07 `injury_proxy` fix (it read the target "
+            "game's own minutes — look-ahead), so the model's points numbers are "
+            "optimistic until the sweeps are re-run.")
         lines.append("")
     if meta["leak_risk_props"]:
         lines.append(
